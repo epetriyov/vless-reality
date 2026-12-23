@@ -47,9 +47,9 @@
 
 Когда в клиентском inbound уже есть `sniffing`, установщик задаёт `routeOnly: true`. Xray использует домен из SNI при выборе маршрута и сохраняет исходный IP назначения. Это предотвращает подмену адреса сервера Telegram.
 
-### Выход NL
+### Выход FOREIGN
 
-После правила доступа к панели профиль `nl-exit` отклоняет соединение, если домен относится к `googlevideo.com` и адрес входит в `geoip:ru`. Быстрый отказ позволяет плееру попробовать другой кэш. Правило использует базу GeoIP ноды NL.
+После правила доступа к панели профиль `foreign-exit` отклоняет соединение, если домен относится к `googlevideo.com` и адрес входит в `geoip:ru`. Быстрый отказ позволяет плееру попробовать другой кэш. Правило использует базу GeoIP ноды FOREIGN.
 
 ### Панель (Remnawave 3.4.5)
 - Шаблон XRAY_JSON `ru-auto`: inbounds из Default с указанным выше изменением `routeOnly`, outbounds `[direct, block]`, routing/balancer/observatory как выше, `remnawave.injectHosts` по remark `^(RU RX|RU XHTTP fb)$` из скрытых хостов (`selectFrom: HIDDEN`, `useHostRemarkAsTag`).

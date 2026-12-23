@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Установщик VPN-каскада (клиент -> RU-мост -> NL-выход, Remnawave). Режим 2: запуск НА сервере.
+# Установщик VPN-каскада (клиент -> RU-мост -> FOREIGN-выход, Remnawave). Режим 2: запуск НА сервере.
 #
-#   Шаг 1, на NL:  sudo ./install.sh --role nl                       -> печатает RU_BOOTSTRAP=...
-#   Шаг 2, на RU:  sudo ./install.sh --role ru --bootstrap -   (строка со stdin)  -> печатает NL_FINALIZE=...
-#   Шаг 3, на NL:  sudo ./install.sh --role nl --finalize -    (строка со stdin)  -> туннель, настройка панели, ссылка подписки
+#   Шаг 1, на FOREIGN:  sudo ./install.sh --role foreign                       -> печатает RU_BOOTSTRAP=...
+#   Шаг 2, на RU:  sudo ./install.sh --role ru --bootstrap -   (строка со stdin)  -> печатает FOREIGN_FINALIZE=...
+#   Шаг 3, на FOREIGN:  sudo ./install.sh --role foreign --finalize -    (строка со stdin)  -> туннель, настройка панели, ссылка подписки
 #   Вместо '-' можно --bootstrap-file / --finalize-file ФАЙЛ. Строку аргументом передавать не стоит: ps, журнал sudo, история shell.
 #
 # Идемпотентно: повторный запуск ничего не ломает и не перегенерирует секреты (state/secrets.env).
@@ -18,12 +18,12 @@ export ROOT
 
 usage() {
   cat >&2 <<'USAGE'
-Использование: sudo ./install.sh --role nl|ru [--bootstrap - | --bootstrap-file ФАЙЛ] [--finalize - | --finalize-file ФАЙЛ]
+Использование: sudo ./install.sh --role foreign|ru [--bootstrap - | --bootstrap-file ФАЙЛ] [--finalize - | --finalize-file ФАЙЛ]
                                  [--final] [--phase ИМЯ | --from ИМЯ] [--dry-run]
-  --role nl                  шаг 1 (панель + нода NL); с --finalize или --final - шаг 3 (туннель, настройка панели)
+  --role foreign                  шаг 1 (панель + нода FOREIGN); с --finalize или --final - шаг 3 (туннель, настройка панели)
   --role ru --bootstrap -    шаг 2 (нода RU, selfsteal, страница подписки); строка RU_BOOTSTRAP из шага 1 читается из stdin
   --bootstrap-file ФАЙЛ      то же, строка RU_BOOTSTRAP берётся из файла
-  --finalize - / --finalize-file ФАЙЛ  строка NL_FINALIZE из шага 2 (stdin / файл); после первого применения сохраняется,
+  --finalize - / --finalize-file ФАЙЛ  строка FOREIGN_FINALIZE из шага 2 (stdin / файл); после первого применения сохраняется,
                              повторно передавать не нужно (--final)
   Строки содержат секреты: передавайте через stdin или файл. Вариант --bootstrap STR / --finalize STR (строка в argv)
   работает, но она попадёт в ps, журнал sudo и историю shell - используйте только если иначе нельзя.
@@ -51,13 +51,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 export DRY_RUN
-case "$ROLE" in nl|ru) ;; *) echo "нужен --role nl|ru" >&2; usage ;; esac
+case "$ROLE" in foreign|ru) ;; *) echo "нужен --role foreign|ru" >&2; usage ;; esac
 trap 'on_err $LINENO' ERR
 
 # ---------- состав шагов ----------
-NL_MAIN=(preflight base secrets selfsteal panel panel-bootstrap node emit-bootstrap)
+FOREIGN_MAIN=(preflight base secrets selfsteal panel panel-bootstrap node emit-bootstrap)
 RU_MAIN=(preflight base ru-user geo node selfsteal subpage emit-finalize)
-NL_FINAL=(tunnel panel-config verify link)
+FOREIGN_FINAL=(tunnel panel-config verify link)
 
 phase_desc() {
   case "$1" in
@@ -72,9 +72,9 @@ phase_desc() {
     ru-user)         echo "пользователь ${TUNNEL_USER:-nodeapi} и ограниченный ключ для SSH-туннеля (ADR-008)" ;;
     geo)             echo "geo-файлы runetfreedom, тонкий geoip, cron" ;;
     subpage)         echo "subscription-page на 127.0.0.1:3010" ;;
-    emit-finalize)   echo "печать NL_FINALIZE (host key RU) для шага 3" ;;
-    tunnel)          echo "контейнер ru-nodeapi-tunnel: SSH-туннель NL->RU:${RU_SSH_PORT:-22} к API ноды RU" ;;
-    panel-config)    echo "профили nl-exit/ru-bridge, squads, ноды, шаблон ru-auto, хосты, правило Happ, Happ-routing, первый клиент (lib/panel.py)" ;;
+    emit-finalize)   echo "печать FOREIGN_FINALIZE (host key RU) для шага 3" ;;
+    tunnel)          echo "контейнер ru-nodeapi-tunnel: SSH-туннель FOREIGN->RU:${RU_SSH_PORT:-22} к API ноды RU" ;;
+    panel-config)    echo "профили foreign-exit/ru-bridge, squads, ноды, шаблон ru-auto, хосты, правило Happ, Happ-routing, первый клиент (lib/panel.py)" ;;
     verify)          echo "проверки scripts/verify.sh (не прерывает установку)" ;;
     link)            echo "печать ссылки подписки и команды ssh -L к панели" ;;
     *)               echo "?" ;;
@@ -82,8 +82,8 @@ phase_desc() {
 }
 
 if [ "$ROLE" = ru ]; then STEP=ru; PHASES=("${RU_MAIN[@]}")
-elif [ "$FINAL" = 1 ] || [[ " ${NL_FINAL[*]} " == *" ${ONLY:-@} "* ]]; then STEP=nl-final; PHASES=("${NL_FINAL[@]}")
-else STEP=nl-main; PHASES=("${NL_MAIN[@]}"); fi
+elif [ "$FINAL" = 1 ] || [[ " ${FOREIGN_FINAL[*]} " == *" ${ONLY:-@} "* ]]; then STEP=foreign-final; PHASES=("${FOREIGN_FINAL[@]}")
+else STEP=foreign-main; PHASES=("${FOREIGN_MAIN[@]}"); fi
 
 select_phases() {
   local p out=() on=0
@@ -102,7 +102,7 @@ select_phases() {
 
 load_env
 select_phases
-if [ "$ROLE" = ru ]; then MY_SSH_PORT=$RU_SSH_PORT; else MY_SSH_PORT=$NL_SSH_PORT; fi
+if [ "$ROLE" = ru ]; then MY_SSH_PORT=$RU_SSH_PORT; else MY_SSH_PORT=$FOREIGN_SSH_PORT; fi
 
 if [ "$DRY_RUN" = 1 ]; then
   echo "План (--dry-run, ничего не изменяется): роль=$ROLE шаг=$STEP" >&2
@@ -112,8 +112,12 @@ fi
 
 [ "$EUID" -eq 0 ] || die "запустите от root: sudo ./install.sh --role $ROLE"
 state_init
+# Остановить старую установку до генерации новой пары ключей под другим именем.
+if [ "$ROLE" = foreign ] && grep -E '^[A-Z]+_(REALITY_PRIV|REALITY_PUB|SHORT_ID)=' "$SECRETS_FILE" | grep -Ev '^(RU|FOREIGN)_' >/dev/null; then
+  die "обнаружены прежние имена ключей выхода. Сохраните резервную копию и перенесите параметры по docs/server-setup.md, раздел 5"
+fi
 
-# Строки RU_BOOTSTRAP / NL_FINALIZE содержат секреты: stdin ('-') или файл не светятся в ps, журнале sudo и истории shell.
+# Строки RU_BOOTSTRAP / FOREIGN_FINALIZE содержат секреты: stdin ('-') или файл не светятся в ps, журнале sudo и истории shell.
 resolve_secret_arg() { # resolve_secret_arg ИМЯ ЗНАЧЕНИЕ ФАЙЛ -> строка без пробельных символов
   local what=$1 val=$2 file=$3
   if [ -n "$file" ]; then
@@ -149,15 +153,15 @@ phase_preflight() {
     log "ставлю минимум для проверок: python3 curl openssl"; apt_install python3 curl openssl ca-certificates; }
   validate_config
   # DNS: обе стороны должны видеть правильные записи (иначе ACME не выпустит сертификат)
-  check_dns "$RU_HOST" "$RU_IP"; check_dns "$SUB_HOST" "$RU_IP"; check_dns "$NL_HOST" "$NL_IP"
-  local my_ip; [ "$ROLE" = ru ] && my_ip=$RU_IP || my_ip=$NL_IP
+  check_dns "$RU_HOST" "$RU_IP"; check_dns "$SUB_HOST" "$RU_IP"; check_dns "$FOREIGN_HOST" "$FOREIGN_IP"
+  local my_ip; [ "$ROLE" = ru ] && my_ip=$RU_IP || my_ip=$FOREIGN_IP
   ip -4 -o addr show 2>/dev/null | grep -q "[[:space:]]$my_ip/" || warn "адрес $my_ip не найден на интерфейсах (за NAT это нормально); проверьте, что роль --role $ROLE запущена на нужном сервере"
   if [ -f /opt/selfsteal/docker-compose.yml ]; then
     log "найдена прошлая установка - проверку портов 80/443 пропускаю"
   else
     local p; for p in 80 443; do ! port_busy "$p" || die "порт $p занят (ss -ltnp 'sport = :$p'); освободите его: установщику нужны 80 и 443"; done
   fi
-  if [ "$ROLE" = nl ] && ! docker network inspect remnawave-network >/dev/null 2>&1; then
+  if [ "$ROLE" = foreign ] && ! docker network inspect remnawave-network >/dev/null 2>&1; then
     ip -4 route 2>/dev/null | awk '$1 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/ {print $1}' \
       | python3 -c '
 import ipaddress, sys
@@ -169,7 +173,7 @@ for line in sys.stdin:
       || die "подсеть $PANEL_SUBNET пересекается с маршрутами хоста (ip -4 route); задайте PANEL_SUBNET/PANEL_GATEWAY в vpn.env"
   fi
   local mem; mem=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
-  [ "$mem" -ge 900 ] || warn "мало памяти: ${mem} МБ (для NL с панелью нужно >= 2 ГБ, для RU >= 1 ГБ)"
+  [ "$mem" -ge 900 ] || warn "мало памяти: ${mem} МБ (для FOREIGN с панелью нужно >= 2 ГБ, для RU >= 1 ГБ)"
 }
 
 ssh_service() { systemctl list-unit-files 2>/dev/null | grep -q '^ssh\.service' && echo ssh || echo sshd; }
@@ -202,7 +206,7 @@ EOF
 
 phase_base() {
   local pkgs=(ufw curl ca-certificates unattended-upgrades python3 gettext-base openssl cron)
-  [ "$ROLE" = nl ] && pkgs+=(age)
+  [ "$ROLE" = foreign ] && pkgs+=(age)
   apt_install "${pkgs[@]}"
   if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
     warn "docker не найден: выполняю внешний скрипт get.docker.com от root. Чтобы не доверять ему, заранее поставьте docker сами (apt install docker.io docker-compose-v2) и перезапустите"
@@ -216,7 +220,7 @@ phase_base() {
   # порты bridge-контейнеров (-p) его обходят, поэтому панель публикуется только на 127.0.0.1.
   # Защита от потери доступа: sshd должен реально слушать порт, который мы оставляем открытым.
   ss -ltnH "sport = :$MY_SSH_PORT" 2>/dev/null | grep -q . \
-    || die "sshd не слушает порт $MY_SSH_PORT, а ufw оставит открытым только его: после включения ufw вы потеряете доступ. Узнайте реальный порт (sshd -T | grep '^port'; ss -ltnp | grep sshd) и задайте SSH_PORT (или RU_SSH_PORT/NL_SSH_PORT) в vpn.env. ufw не изменялся."
+    || die "sshd не слушает порт $MY_SSH_PORT, а ufw оставит открытым только его: после включения ufw вы потеряете доступ. Узнайте реальный порт (sshd -T | grep '^port'; ss -ltnp | grep sshd) и задайте SSH_PORT (или RU_SSH_PORT/FOREIGN_SSH_PORT) в vpn.env. ufw не изменялся."
   local sp ssh_ports
   ssh_ports=$(sshd -T 2>/dev/null | awk '$1=="port"{print $2}' || true)
   sp=$(tr "\n" " " <<<"$ssh_ports")
@@ -227,8 +231,8 @@ phase_base() {
   for sp in $ssh_ports; do [ "$sp" = "$MY_SSH_PORT" ] || ufw allow "${sp}/tcp" >/dev/null; done
   ufw allow 80/tcp >/dev/null
   ufw allow 443/tcp >/dev/null
-  if [ "$ROLE" = nl ]; then
-    ufw allow from "$PANEL_SUBNET" to any port 2222 proto tcp comment 'panel -> NL node API' >/dev/null
+  if [ "$ROLE" = foreign ]; then
+    ufw allow from "$PANEL_SUBNET" to any port 2222 proto tcp comment 'panel -> FOREIGN node API' >/dev/null
     ufw allow from "$PANEL_SUBNET" to any port 2223 proto tcp comment 'panel -> RU node API via ssh tunnel' >/dev/null
   fi
   ufw --force enable >/dev/null
@@ -258,18 +262,20 @@ phase_secrets() {
   ensure_secret WEBHOOK_SECRET_HEADER rand_hex 64
   ensure_secret POSTGRES_PASSWORD rand_hex 24
   ensure_secret PANEL_ADMIN_PASSWORD rand_pass
-  gen_x25519 NL_REALITY; gen_x25519 RU_REALITY
-  ensure_secret NL_SHORT_ID rand_hex 8
+  gen_x25519 FOREIGN_REALITY; gen_x25519 RU_REALITY
+  ensure_secret FOREIGN_SHORT_ID rand_hex 8
   ensure_secret RU_SHORT_ID rand_hex 8
   ensure_secret RU_XHTTP_PATH rand_alnum 24
   ensure_secret GEO_TOKEN rand_alnum 32 _-
   local d=/opt/ru-nodeapi-tunnel
   mkdir -p "$d"
   if [ ! -f "$d/id_ed25519" ]; then
-    ssh-keygen -q -t ed25519 -N '' -C nodeapi-tunnel@nl -f "$d/id_ed25519"
+    ssh-keygen -q -t ed25519 -N '' -C nodeapi-tunnel@foreign -f "$d/id_ed25519"
     log "создан ключ SSH-туннеля"
   fi
-  chown 65532 "$d/id_ed25519"  # uid пользователя tun в templates/tunnel/Dockerfile (не uid админа хоста); chmod 400 "$d/id_ed25519"; chmod 644 "$d/id_ed25519.pub"
+  chown 65532 "$d/id_ed25519"  # uid пользователя tun в templates/tunnel/Dockerfile
+  chmod 400 "$d/id_ed25519"
+  chmod 644 "$d/id_ed25519.pub"
   secret_load
 }
 
@@ -278,23 +284,23 @@ SITE_SRC() { echo "${SITE_DIR:-$ROOT/site}"; }
 phase_selfsteal() {
   secret_load
   local d=/opt/selfsteal host sub_flag
-  if [ "$ROLE" = ru ]; then host=$RU_HOST; else host=$NL_HOST; fi
+  if [ "$ROLE" = ru ]; then host=$RU_HOST; else host=$FOREIGN_HOST; fi
   # на RU путь XHTTP приходит из RU_BOOTSTRAP: пустое значение молча ломает транспорт RU XHTTP
   [ "$ROLE" != ru ] || secret_has RU_XHTTP_PATH || die "нет RU_XHTTP_PATH: передайте RU_BOOTSTRAP (--bootstrap - / --bootstrap-file) в этом запуске или выполните шаг 2 целиком"
   mkdir -p "$d/html" "$d/logs"
   cp -a "$(SITE_SRC)/." "$d/html/"
-  if [ "$ROLE" = nl ]; then
-    # сайт NL отличается брендом, чтобы два хоста не выглядели копиями друг друга
-    local brand=${SITE_BRAND_NL//\\/\\\\}; brand=${brand//&/\\&}; brand=${brand//\//\\/}  # экранируем \ & / для sed
+  if [ "$ROLE" = foreign ]; then
+    # сайт FOREIGN отличается брендом, чтобы два хоста не выглядели копиями друг друга
+    local brand=${SITE_BRAND_FOREIGN//\\/\\\\}; brand=${brand//&/\\&}; brand=${brand//\//\\/}  # экранируем \ & / для sed
     sed -i "s/Ясный Берег/${brand}/g" "$d"/html/*.html
   fi
   find "$d/html" -type d -exec chmod 755 {} + ; find "$d/html" -type f -exec chmod 644 {} +
 
-  if [ "$ROLE" = nl ]; then sed '/@@SUB_BEGIN/,/@@SUB_END/d' "$ROOT/templates/selfsteal/Caddyfile.tpl" > "$d/Caddyfile"
+  if [ "$ROLE" = foreign ]; then sed '/@@SUB_BEGIN/,/@@SUB_END/d' "$ROOT/templates/selfsteal/Caddyfile.tpl" > "$d/Caddyfile"
   else cp "$ROOT/templates/selfsteal/Caddyfile.tpl" "$d/Caddyfile"; fi
   sub_flag=$ROLE
   SELF_STEAL_DOMAIN=$host render "$ROOT/templates/selfsteal/env.tpl" "$d/.env" 600 SELF_STEAL_DOMAIN SUB_HOST RU_XHTTP_PATH ACME_EMAIL
-  # на NL нет RU_XHTTP_PATH: без переменной Caddy берёт заведомо недостижимый путь
+  # на FOREIGN нет RU_XHTTP_PATH: без переменной Caddy берёт заведомо недостижимый путь
   [ "$sub_flag" = ru ] || sed -i '/^RU_XHTTP_PATH=/d' "$d/.env"
   render "$ROOT/templates/selfsteal/docker-compose.yml.tpl" "$d/docker-compose.yml" 644 CADDY_VERSION
 
@@ -308,7 +314,7 @@ phase_panel() {
   secret_load
   local d=/opt/remnawave
   mkdir -p "$d/proxy"
-  render "$ROOT/templates/remnawave/env.tpl" "$d/.env" 600 POSTGRES_PASSWORD APP_SECRET METRICS_PASS WEBHOOK_SECRET_HEADER SUB_HOST NL_HOST
+  render "$ROOT/templates/remnawave/env.tpl" "$d/.env" 600 POSTGRES_PASSWORD APP_SECRET METRICS_PASS WEBHOOK_SECRET_HEADER SUB_HOST FOREIGN_HOST
   render "$ROOT/templates/remnawave/docker-compose.yml.tpl" "$d/docker-compose.yml" 644 \
     RW_PANEL_VERSION RW_POSTGRES_VERSION RW_VALKEY_VERSION PANEL_SUBNET PANEL_GATEWAY
   render "$ROOT/templates/proxy/docker-compose.yml.tpl" "$d/proxy/docker-compose.yml" 644 CADDY_VERSION
@@ -347,11 +353,11 @@ phase_panel-bootstrap() {
 
 Автоматическая регистрация первого администратора недоступна (API register отклонён).
 Сделайте вручную и перезапустите фазу:
-  1. ssh -L 3080:127.0.0.1:3080 <NL>      (на вашем ПК)
+  1. ssh -L 3080:127.0.0.1:3080 <FOREIGN>      (на вашем ПК)
   2. откройте http://localhost:3080 и создайте администратора:
        логин:  $PANEL_ADMIN_USER
        пароль: значение PANEL_ADMIN_PASSWORD из $SECRETS_FILE
-  3. sudo ./install.sh --role nl --phase panel-bootstrap      (или с ПК: ./deploy.sh nl-panel - фаза идемпотентна)
+  3. sudo ./install.sh --role foreign --phase panel-bootstrap      (или с ПК: ./deploy.sh foreign-panel - фаза идемпотентна)
 EOF
     exit 10
   elif [ "$rc" != 0 ]; then
@@ -372,11 +378,11 @@ phase_node() {
     [ -s "$d/geo/geoip.dat" ] && [ -s "$d/geo/geosite.dat" ] || die "нет geo-файлов в $d/geo: выполните --phase geo"
     render "$ROOT/templates/remnanode/docker-compose.ru.yml.tpl" "$d/docker-compose.yml" 644 RW_NODE_VERSION
   else
-    render "$ROOT/templates/remnanode/docker-compose.nl.yml.tpl" "$d/docker-compose.yml" 644 RW_NODE_VERSION
+    render "$ROOT/templates/remnanode/docker-compose.foreign.yml.tpl" "$d/docker-compose.yml" 644 RW_NODE_VERSION
   fi
   compose "$d" up -d
   # нода без профиля из панели "ждёт конфиг" - это штатно до фазы panel-config
-  if [ "$ROLE" = nl ]; then install_backup; fi
+  if [ "$ROLE" = foreign ]; then install_backup; fi
 }
 
 # Локальный бэкап БД панели по таймеру: ставится всегда; с BACKUP_AGE_PUBKEY архив шифруется age,
@@ -442,10 +448,10 @@ phase_ru-user() {
   local home; home=$(getent passwd "$TUNNEL_USER" | cut -d: -f6)
   install -d -m 700 -o "$TUNNEL_USER" -g "$TUNNEL_USER" "$home/.ssh"
   # restrict: без pty/agent/X11; port-forwarding возвращает только проброс; permitopen - только API ноды
-  printf 'from="%s",restrict,port-forwarding,permitopen="127.0.0.1:2222",command="/bin/false" %s\n' "$NL_IP" "$TUNNEL_PUB" \
+  printf 'from="%s",restrict,port-forwarding,permitopen="127.0.0.1:2222",command="/bin/false" %s\n' "$FOREIGN_IP" "$TUNNEL_PUB" \
     > "$home/.ssh/authorized_keys"
   chown "$TUNNEL_USER:$TUNNEL_USER" "$home/.ssh/authorized_keys"; chmod 600 "$home/.ssh/authorized_keys"
-  log "пользователь $TUNNEL_USER: вход только с $NL_IP, только проброс на 127.0.0.1:2222"
+  log "пользователь $TUNNEL_USER: вход только с $FOREIGN_IP, только проброс на 127.0.0.1:2222"
 }
 
 phase_geo() {
@@ -490,25 +496,25 @@ phase_emit-finalize() {
   [ -n "$key" ] || die "нет /etc/ssh/ssh_host_ed25519_key.pub"
   payload=$(printf 'RU_HOST_KEY=%s\n' "$key")
   b64=$(printf '%s' "$payload" | base64 | tr -d '\n')
-  printf 'NL_FINALIZE=%s\n' "$b64"
+  printf 'FOREIGN_FINALIZE=%s\n' "$b64"
   cat >&2 <<EOF
 
-Шаг 2 завершён. Вернитесь на NL и выполните (строка через stdin/файл, не аргументом):
-  sudo ./install.sh --role nl --finalize -               (вставьте строку NL_FINALIZE, Enter, Ctrl-D)
-  sudo ./install.sh --role nl --finalize-file ФАЙЛ
+Шаг 2 завершён. Вернитесь на FOREIGN и выполните (строка через stdin/файл, не аргументом):
+  sudo ./install.sh --role foreign --finalize -               (вставьте строку FOREIGN_FINALIZE, Enter, Ctrl-D)
+  sudo ./install.sh --role foreign --finalize-file ФАЙЛ
 EOF
 }
 
-# ---------- NL, шаг 3 ----------
+# ---------- FOREIGN, шаг 3 ----------
 ingest_finalize() {
   if [ -n "$FINALIZE" ]; then
     local decoded line
-    decoded=$(printf '%s' "$FINALIZE" | base64 -d 2>/dev/null) || die "NL_FINALIZE: не base64"
+    decoded=$(printf '%s' "$FINALIZE" | base64 -d 2>/dev/null) || die "FOREIGN_FINALIZE: не base64"
     while IFS= read -r line; do
       case "$line" in RU_HOST_KEY=ssh-ed25519\ *) secret_set RU_HOST_KEY "${line#RU_HOST_KEY=}" ;; esac
     done <<<"$decoded"
   fi
-  secret_has RU_HOST_KEY || die "нет RU_HOST_KEY: передайте NL_FINALIZE из шага 2 (--finalize - через stdin или --finalize-file ФАЙЛ)"
+  secret_has RU_HOST_KEY || die "нет RU_HOST_KEY: передайте FOREIGN_FINALIZE из шага 2 (--finalize - через stdin или --finalize-file ФАЙЛ)"
   secret_load
 }
 
@@ -535,7 +541,7 @@ phase_panel-config() {
 }
 
 phase_verify() {
-  "$ROOT/scripts/verify.sh" nl || warn "часть проверок не прошла - см. вывод выше (установка не прервана)"
+  "$ROOT/scripts/verify.sh" foreign || warn "часть проверок не прошла - см. вывод выше (установка не прервана)"
 }
 
 phase_link() {
@@ -547,7 +553,7 @@ phase_link() {
 
 Готово. Ссылка подписки первого клиента ($FIRST_CLIENT) напечатана выше (строка SUBSCRIPTION_LINK=...).
 Панель (только через ssh-туннель):
-  ssh -L 3080:127.0.0.1:3080 <NL>     затем http://localhost:3080
+  ssh -L 3080:127.0.0.1:3080 <FOREIGN>     затем http://localhost:3080
   логин: $PANEL_ADMIN_USER, пароль: PANEL_ADMIN_PASSWORD в $SECRETS_FILE
 Добавить пользователей: docs/runbook.md
 EOF
@@ -559,7 +565,7 @@ log "роль=$ROLE шаг=$STEP фазы: ${SELECTED[*]}"
 if [ "$ROLE" = ru ]; then ingest_bootstrap; fi
 for p in "${SELECTED[@]}"; do
   CURRENT_PHASE=$p
-  RERUN_HINT="sudo ./install.sh --role $ROLE$([ "$STEP" = nl-final ] && echo ' --final') --phase $p"
+  RERUN_HINT="sudo ./install.sh --role $ROLE$([ "$STEP" = foreign-final ] && echo ' --final') --phase $p"
   banner "$p" "$(phase_desc "$p")"
   "phase_$p"
 done

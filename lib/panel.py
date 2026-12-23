@@ -3,7 +3,7 @@
 
 Команды:
   bootstrap   первый админ (register, при неудаче login), ключ нод, два API-токена
-  configure   профили nl-exit / ru-bridge, squads, служебные пользователи, ноды, шаблон ru-auto, хосты,
+  configure   профили foreign-exit / ru-bridge, squads, служебные пользователи, ноды, шаблон ru-auto, хосты,
               subscription-settings + Happ-routing, первый клиент
   status      состояние нод (код 1, если не все connected)
   add-user N  создать клиента N в squad ru-users, напечатать ссылку подписки
@@ -213,7 +213,9 @@ def upsert_node(tok, name, host_alias, ip_fallback, port, prof_uuid, inbound_uui
                 api("PATCH", "/api/nodes", {"uuid": cur["uuid"], "address": address, "port": port, "configProfile": cfg}, tok)
                 return cur["uuid"]
             body = {"name": name, "address": address, "port": port, "configProfile": cfg,
-                    "isTrafficTrackingActive": False, "countryCode": country}
+                    "isTrafficTrackingActive": False}
+            if country:
+                body["countryCode"] = country
             r = send_degrading("POST", "/api/nodes", body, tok, {"isTrafficTrackingActive", "countryCode"})
             log("  нода %s создана (address=%s)" % (name, address))
             return r["uuid"]
@@ -575,35 +577,36 @@ def subscription_url(user):
 
 def cmd_configure():
     tok = env("RW_TOKEN")
-    ctx = {k: env(k) for k in ("DOMAIN", "RU_HOST", "NL_HOST", "SUB_HOST", "RU_XHTTP_PATH", "NL_REALITY_PRIV",
-                               "NL_REALITY_PUB", "NL_SHORT_ID", "RU_REALITY_PRIV", "RU_SHORT_ID")}
+    ctx = {k: env(k) for k in ("DOMAIN", "RU_HOST", "FOREIGN_HOST", "SUB_HOST", "RU_XHTTP_PATH", "FOREIGN_REALITY_PRIV",
+                               "FOREIGN_REALITY_PUB", "FOREIGN_SHORT_ID", "RU_REALITY_PRIV", "RU_SHORT_ID")}
     gw = os.environ.get("PANEL_GATEWAY", "172.22.0.1")
 
-    log("1/10 профиль nl-exit (без правила PANEL-LOCAL: id пользователя subapi ещё неизвестен)")
+    log("1/10 профиль foreign-exit (без правила PANEL-LOCAL: id пользователя subapi ещё неизвестен)")
     existing = get_user(tok, "subapi")  # при повторном запуске правило не снимается: канал sub-page не прерывается
-    nl = load_profile("nl-exit", dict(ctx, SUBAPI_ID=str(existing["id"]) if existing else "0"))
+    foreign = load_profile("foreign-exit", dict(ctx, SUBAPI_ID=str(existing["id"]) if existing else "0"))
     if not existing:
-        nl["routing"]["rules"] = [r for r in nl["routing"]["rules"] if "user" not in r]
-    nl_uuid, nl_in = upsert_profile(tok, "nl-exit", nl)
+        foreign["routing"]["rules"] = [r for r in foreign["routing"]["rules"] if "user" not in r]
+    foreign_uuid, foreign_in = upsert_profile(tok, "foreign-exit", foreign)
 
     log("2/10 squad bridge-only и служебные пользователи bridge, subapi")
-    sq_bridge = upsert_squad(tok, "bridge-only", [nl_in["nl-bridge"]])
-    bridge = ensure_user(tok, "bridge", sq_bridge, "RU bridge -> NL exit, not a human")
+    sq_bridge = upsert_squad(tok, "bridge-only", [foreign_in["foreign-bridge"]])
+    bridge = ensure_user(tok, "bridge", sq_bridge, "RU bridge -> FOREIGN exit, not a human")
     subapi = ensure_user(tok, "subapi", sq_bridge, "subscription-page -> panel channel (ADR-004), not a human")
 
-    log("3/10 профиль nl-exit: добавляю правило PANEL-LOCAL для subapi (id=%s)" % subapi["id"])
-    full = load_profile("nl-exit", dict(ctx, SUBAPI_ID=str(subapi["id"])))  # VERIFY: в Xray email клиента = числовой id
-    nl_uuid, nl_in = upsert_profile(tok, "nl-exit", full)
+    log("3/10 профиль foreign-exit: добавляю правило PANEL-LOCAL для subapi (id=%s)" % subapi["id"])
+    full = load_profile("foreign-exit", dict(ctx, SUBAPI_ID=str(subapi["id"])))  # VERIFY: в Xray email клиента = числовой id
+    foreign_uuid, foreign_in = upsert_profile(tok, "foreign-exit", full)
 
     log("4/10 профиль ru-bridge")
     ru = load_profile("ru-bridge", dict(ctx, BRIDGE_VLESS_UUID=bridge["vlessUuid"], SUBAPI_VLESS_UUID=subapi["vlessUuid"]))
     ru_uuid, ru_in = upsert_profile(tok, "ru-bridge", ru)
 
-    log("5/10 squad ru-users (клиенты не видят NL напрямую; ru-rx - источник параметров RU RX)")
+    log("5/10 squad ru-users (клиенты не видят FOREIGN напрямую; ru-rx - источник параметров RU RX)")
     sq_users = upsert_squad(tok, "ru-users", [ru_in["ru-reality"], ru_in["ru-xhttp"], ru_in["ru-rx"]])
 
     log("6/10 ноды")
-    upsert_node(tok, "NL-exit", "nl-node.internal", gw, 2222, nl_uuid, [nl_in["nl-bridge"]], "NL")
+    upsert_node(tok, "FOREIGN-exit", "foreign-node.internal", gw, 2222, foreign_uuid,
+                [foreign_in["foreign-bridge"]], os.environ.get("FOREIGN_COUNTRY_CODE"))
     # VERIFY: activeInbounds для dokodemo-door sub-api (для ru-xhttp необходимость доказана, для sub-api - нет)
     # запасной адрес = шлюз в форме inet_aton "a.b.N" (N = c*256+d): отличается от записи gw, но указывает туда же
     _a, _b, _c, _d = (int(x) for x in gw.split("."))

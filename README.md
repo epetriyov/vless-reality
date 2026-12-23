@@ -1,4 +1,4 @@
-# VPN-каскад: RU-мост -> NL-выход (Remnawave, VLESS Reality + XHTTP)
+# VPN-каскад: RU-мост -> FOREIGN-выход (Remnawave, VLESS Reality + XHTTP)
 
 Установщик «под ключ» для двухузловой схемы: клиент подключается к серверу в России (мост), а трафик выходит в интернет из другой страны (выход). Российские сервисы открываются напрямую с телефона, остальной трафик идёт через выход. Управление - панель [Remnawave](https://docs.rw), клиентское приложение - Happ.
 
@@ -11,11 +11,11 @@
 ## Схема
 
 ```
-                 +------------------- RU-VPS (мост) --------------------+        +------------ NL-VPS (выход) -------------+
+                 +------------------- RU-VPS (мост) --------------------+        +--------- FOREIGN-VPS (выход) -----------+
                  |  :443  Xray (remnanode)                              |        |  :443  Xray (remnanode)                 |
-  Клиент         |    inbound ru-reality  (VLESS Reality Vision)        |  VLESS |    inbound nl-bridge (Reality)          |
+  Клиент         |    inbound ru-reality  (VLESS Reality Vision)        |  VLESS |    inbound foreign-bridge (Reality)     |
   (Happ)  ------>|    inbound ru-xhttp    (VLESS XHTTP за Caddy, TLS)   | Reality|                                         |---> Интернет
-                 |    RU-сервисы -> DIRECT;  остальное -> to-nl ---------------->|                                         |
+                 |    RU-сервисы -> DIRECT;  остальное -> to-foreign ----------->|                                         |
                  |  Caddy selfsteal (127.0.0.1:9443, :80 для ACME)      |        |  Caddy selfsteal (127.0.0.1:9443)       |
                  |    + сайт-заглушка, + sub.* -> страница подписки     |        |  Remnawave: панель 127.0.0.1:3000       |
                  |  subscription-page (127.0.0.1:3010)                  |        |  Postgres, Valkey, remnawave-proxy :3080|
@@ -29,14 +29,14 @@
 
 - наружу открыты только 22, 80, 443; панель и её API не публикуются никогда;
 - на 443 сам слушает Xray; «чужие» (сканеры, браузеры) получают через fallback обычный сайт с настоящим сертификатом;
-- канал управления RU-нодой - SSH-туннель NL -> RU:22, он не зависит от Xray;
+- канал управления RU-нодой - SSH-туннель FOREIGN -> RU:22, он не зависит от Xray;
 - страница подписки на RU ходит в панель через служебного VLESS-пользователя поверх того же каскада;
 - два транспорта для клиентов: `RU Reality` (TCP) и `RU XHTTP` (TLS + XHTTP/h2);
 - Happ получает один профиль `RU auto` (ADR-009): основной Reality+XHTTP+xmux, запасной XHTTP/TLS через Caddy, переключение балансировщиком Xray; остальные клиенты видят `RU Reality` и `RU XHTTP`.
 
 ## Быстрый старт
 
-1. Закажите два чистых VPS (Debian 12+/Ubuntu 22.04+), создайте A-записи `ru.`, `sub.` -> RU, `nl.` -> NL, добавьте свой SSH-ключ на оба. Подробно: [docs/server-setup.md](docs/server-setup.md).
+1. Закажите два чистых VPS (Debian 12+/Ubuntu 22.04+), создайте A-записи `ru.`, `sub.` -> RU, `foreign.` -> FOREIGN, добавьте свой SSH-ключ на оба. Подробно: [docs/server-setup.md](docs/server-setup.md).
 2. Заполните конфигурацию:
    ```bash
    install -m 600 vpn.env.example vpn.env  # только при первой настройке
@@ -47,15 +47,15 @@
    ./deploy.sh --dry-run   # посмотреть план
    ./deploy.sh
    ```
-   Или вручную на серверах (режим 2): `sudo ./install.sh --role nl` -> `sudo ./install.sh --role ru --bootstrap '...'` -> `sudo ./install.sh --role nl --finalize '...'`.
+   Или вручную на серверах (режим 2): `sudo ./install.sh --role foreign` -> `sudo ./install.sh --role ru --bootstrap -` -> `sudo ./install.sh --role foreign --finalize -`.
 4. В конце печатается ссылка подписки первого клиента. Вставьте её в Happ: [docs/client-guide.md](docs/client-guide.md).
-5. Панель: `ssh -L 3080:127.0.0.1:3080 admin@NL_IP`, затем `http://localhost:3080`.
+5. Панель: `ssh -L 3080:127.0.0.1:3080 admin@FOREIGN_IP`, затем `http://localhost:3080`.
 
 Установщик идемпотентен: упавшую фазу можно перезапустить, секреты не перегенерируются.
 
 ## Локальные настройки
 
-Редактируйте `vpn.env`. В Git из файлов окружения хранятся только образец `vpn.env.example` и список версий `config/versions.env`. Файлы с ключами, токенами и ссылками подписок храните в `secrets/` или `state/`. Git игнорирует оба каталога. При установке `deploy.sh` формирует серверный `vpn.env` из параметров установки. Локальные SSH-алиасы, дополнительные переменные и комментарии остаются на вашем компьютере.
+Редактируйте `vpn.env`. В Git из файлов окружения хранятся только образец `vpn.env.example` и список версий `config/versions.env`. Для ручного хранения ключей и подписок используйте `secrets/`. Каталог `state/` обслуживает установщик. Git игнорирует оба каталога. [Как хранить и обновлять секреты](docs/secrets.md). При установке `deploy.sh` формирует серверный `vpn.env` из параметров установки. Локальные SSH-алиасы, дополнительные переменные и комментарии остаются на вашем компьютере.
 
 ## Документация
 
@@ -90,7 +90,8 @@ docs/                   документация
 
 ```bash
 ./scripts/verify.sh external              # HTTPS-ответы, подписка, тонкий geoip
-sudo ./scripts/verify.sh nl|ru            # на серверах
+sudo ./scripts/verify.sh foreign          # на зарубежном сервере
+sudo ./scripts/verify.sh ru               # на российском сервере
 ./scripts/verify.sh external --chain      # прогон цепочки через локальный xray (docker)
 ```
 

@@ -1,6 +1,6 @@
 # Развёртывание «под ключ»
 
-Установщик ставит каскад на два чистых сервера: **RU-мост** (то, к чему подключаются клиенты) и **NL-выход** (откуда трафик выходит в интернет; на нём же панель Remnawave). Есть два режима: `deploy.sh` (всё с вашего ПК по SSH) и `install.sh` (вручную на каждом сервере). Логика одна и та же: `deploy.sh` просто копирует репозиторий на серверы и вызывает `install.sh`.
+Установщик ставит каскад на два чистых сервера: **RU-мост** (то, к чему подключаются клиенты) и **FOREIGN-выход** (откуда трафик выходит в интернет; на нём же панель Remnawave). Есть два режима: `deploy.sh` (всё с вашего ПК по SSH) и `install.sh` (вручную на каждом сервере). Логика одна и та же: `deploy.sh` просто копирует репозиторий на серверы и вызывает `install.sh`.
 
 Обзор архитектуры: [README.md](../README.md), детали протокола: [architecture/](architecture/), решения: [decisions/](decisions/). Клиентам: [client-guide.md](client-guide.md). Эксплуатация: [runbook.md](runbook.md).
 
@@ -13,17 +13,17 @@
 | Что | Требования |
 |---|---|
 | Сервер RU | чистый VPS в РФ, Debian 12+ или Ubuntu 22.04+, 1 vCPU, 1 ГБ RAM, 10 ГБ диска, публичный IPv4 |
-| Сервер NL | чистый VPS в Нидерландах (или другой стране выхода), Debian 12+ / Ubuntu 22.04+, 2 vCPU, 2 ГБ RAM, 20 ГБ диска, публичный IPv4 |
+| Сервер FOREIGN | чистый VPS в выбранной стране выхода, Debian 12+ / Ubuntu 22.04+, 2 vCPU, 2 ГБ RAM, 20 ГБ диска, публичный IPv4 |
 | Домен | свой, с возможностью создавать A-записи |
 | Ваш ПК | `ssh`, `tar`, `bash`, `python3`; для режима 2 - только `ssh` |
 
-На серверах должны быть свободны порты 22 (ssh; если у sshd другой порт - задайте `SSH_PORT`, либо `RU_SSH_PORT`/`NL_SSH_PORT` в `vpn.env`), 80 и 443. Больше ничего наружу не открывается: панель доступна только через ssh-туннель, канал управления RU-нодой идёт через SSH (NL -> RU:22), а не через отдельный порт.
+На серверах должны быть свободны порты 22 (ssh; если у sshd другой порт - задайте `SSH_PORT`, либо `RU_SSH_PORT`/`FOREIGN_SSH_PORT` в `vpn.env`), 80 и 443. Больше ничего наружу не открывается: панель доступна только через ssh-туннель, канал управления RU-нодой идёт через SSH (FOREIGN -> RU:22), а не через отдельный порт.
 
 ## 2. Заказ двух VPS
 
 1. Закажите два сервера у любых хостеров. Выбирайте образ **чистой** Debian 12/13 или Ubuntu 22.04/24.04 (без панелей управления, без предустановленного Docker и веб-сервера).
 2. При заказе добавьте свой публичный SSH-ключ (см. раздел 4) или получите root-пароль для первичной настройки.
-3. Запишите IP: `RU_IP` (российский сервер) и `NL_IP` (нидерландский).
+3. Запишите IP: `RU_IP` (российский сервер) и `FOREIGN_IP` (зарубежный).
 4. Убедитесь, что хостер не закрывает исходящий 443 и входящие 80/443 (редко, но бывает - проверьте в панели хостера).
 
 ## 3. DNS
@@ -34,9 +34,9 @@
 |---|---|---|---|
 | `ru.example.com` | A | `RU_IP` | 60 (чтобы быстро сменить IP при блокировке) |
 | `sub.example.com` | A | `RU_IP` | 300 |
-| `nl.example.com` | A | `NL_IP` | 300 |
+| `foreign.example.com` | A | `FOREIGN_IP` | 300 |
 
-Проверка: `dig +short ru.example.com sub.example.com nl.example.com` (или `nslookup`) должна вернуть нужные IP. Если запись только что создана, подождите обновления кэша.
+Проверка: `dig +short ru.example.com sub.example.com foreign.example.com` (или `nslookup`) должна вернуть нужные IP. Если запись только что создана, подождите обновления кэша.
 
 ## 4. SSH-ключи и доступ
 
@@ -45,7 +45,7 @@
 ```bash
 ssh-keygen -t ed25519 -C "vpn-admin"            # если ключа ещё нет
 ssh-copy-id admin@RU_IP                          # или root@RU_IP, если хостер выдал root
-ssh-copy-id admin@NL_IP
+ssh-copy-id admin@FOREIGN_IP
 ssh admin@RU_IP 'sudo -n true && echo sudo-ok'   # для не-root: sudo должен работать без пароля
 ```
 
@@ -66,15 +66,19 @@ install -m 600 vpn.env.example vpn.env
 $EDITOR vpn.env
 ```
 
-Обязательные параметры: `DOMAIN`, `RU_HOST`, `NL_HOST`, `SUB_HOST`, `RU_IP`, `NL_IP`, `ACME_EMAIL`, `PANEL_ADMIN_USER`; для `deploy.sh` ещё `RU_SSH`, `NL_SSH` (`user@host` или алиасы из `~/.ssh/config`). Остальное (`FIRST_CLIENT`, `SSH_PORT`, ...) имеет значения по умолчанию и описано в самом файле.
+Обязательные параметры: `DOMAIN`, `RU_HOST`, `FOREIGN_HOST`, `SUB_HOST`, `RU_IP`, `FOREIGN_IP`, `ACME_EMAIL`, `PANEL_ADMIN_USER`; для `deploy.sh` ещё `RU_SSH`, `FOREIGN_SSH` (`user@host` или алиасы из `~/.ssh/config`). Остальное (`FIRST_CLIENT`, `SSH_PORT`, ...) имеет значения по умолчанию и описано в самом файле.
 
 Секреты в `vpn.env` **не** вводятся: установщик генерирует их сам и хранит в `state/secrets.env` (chmod 600). В git этот каталог не попадает.
+
+`FOREIGN` обозначает роль зарубежного сервера. Для `FOREIGN_HOST` укажите действующее DNS-имя. По желанию задайте `FOREIGN_COUNTRY_CODE` из двух заглавных букв, например `FI`. При создании ноды установщик передаст этот код панели. При пустом значении выбор страны остаётся за панелью.
+
+**Обновление существующей установки.** Сохраните копии `vpn.env`, обоих `state/secrets.env` и конфигурации панели. Замените прежний префикс выхода в именах параметров на `FOREIGN_`, включая `FOREIGN_REALITY_PRIV`, `FOREIGN_REALITY_PUB` и `FOREIGN_SHORT_ID`. Сохраните значения ключей, реальный домен и адреса. Для второго бренда используйте `SITE_BRAND_FOREIGN`. Установщик остановится при обнаружении старых имён ключей на сервере выхода. Автоматической миграции панели нет. Перед `panel-config` проверьте названия профиля `foreign-exit`, ноды `FOREIGN-exit` и тега `foreign-bridge`, иначе могут появиться дубликаты.
 
 Посмотреть план, ничего не меняя:
 
 ```bash
 ./deploy.sh --dry-run
-./install.sh --role nl --dry-run
+./install.sh --role foreign --dry-run
 ```
 
 ## 6. Режим 1: `deploy.sh` (с вашего ПК)
@@ -89,29 +93,29 @@ $EDITOR vpn.env
 |---|---|
 | `preflight` | ssh-доступ, DNS, ОС, свободные порты на обоих серверах |
 | `base` | пакеты, Docker, ufw (только 22/80/443), укрепление ssh, автообновления безопасности |
-| `nl-panel` | NL: секреты, Caddy и сайт-заглушка, панель Remnawave, первый админ и API-токены, нода NL |
+| `foreign-panel` | FOREIGN: секреты, Caddy и сайт-заглушка, панель Remnawave, первый админ и API-токены, нода FOREIGN |
 | `ru` | RU: пользователь для SSH-туннеля, geo-файлы, нода RU, Caddy и сайт, страница подписки |
-| `tunnel` | NL: SSH-туннель к API ноды RU |
+| `tunnel` | FOREIGN: SSH-туннель к API ноды RU |
 | `panel-config` | панель: профили Xray, squads, ноды, шаблон ru-auto, хосты, правило Happ, Happ-маршрутизация, первый клиент |
 | `verify` | проверки на серверах и снаружи, печать ссылки подписки |
 
 В конце `deploy.sh` печатает строку `SUBSCRIPTION_LINK=...` (ссылка подписки первого клиента) и команду `ssh -L` для доступа к панели. Копия секретов (в том числе пароль администратора панели) сохраняется локально в `state/secrets.env`.
 
-Передача `RU_BOOTSTRAP` и `NL_FINALIZE` между серверами идёт автоматически, на экран не выводится и уходит на сервер через stdin ssh (`--bootstrap -` / `--finalize -`), а не в аргументах команды: так секреты не попадают в `ps`, журнал sudo и историю shell.
+Передача `RU_BOOTSTRAP` и `FOREIGN_FINALIZE` между серверами идёт автоматически, на экран не выводится и уходит на сервер через stdin ssh (`--bootstrap -` / `--finalize -`), а не в аргументах команды: так секреты не попадают в `ps`, журнал sudo и историю shell.
 
 ## 7. Режим 2: `install.sh` вручную
 
 На каждом сервере создайте свежую копию репозитория через `git clone` и заполните `vpn.env` по образцу. Оставьте локальные ключи и файлы подписок на компьютере администратора.
 
-**Шаг 1. На NL:**
+**Шаг 1. На FOREIGN:**
 
 ```bash
-sudo ./install.sh --role nl
+sudo ./install.sh --role foreign
 ```
 
 Фазы: `preflight`, `base`, `secrets`, `selfsteal`, `panel`, `panel-bootstrap`, `node`, `emit-bootstrap`. В конце печатается строка `RU_BOOTSTRAP=...` (одна строка base64 с секретами для RU: ключ ноды, токен страницы подписки, публичный ключ туннеля и т.д.). Скопируйте её; это секрет, не публикуйте.
 
-> **Секреты и argv.** Строки `RU_BOOTSTRAP` и `NL_FINALIZE` передавайте через stdin (`--bootstrap -`, `--finalize -`: вставьте строку, Enter, Ctrl-D) или файлом (`--bootstrap-file ФАЙЛ`, `--finalize-file ФАЙЛ`; права 600, удалите после установки). Если строка длиннее ~4096 символов, терминал обрежет вставку: используйте файл. Вариант `--bootstrap '<строка>'` (в аргументе) продолжает работать, но печатает предупреждение: строка попадёт в `ps`, журнал sudo (`/var/log/auth.log`) и `~/.bash_history`. Если всё же так, начните команду с пробела (при `HISTCONTROL=ignorespace`) и выполните `history -d`.
+> **Секреты и argv.** Строки `RU_BOOTSTRAP` и `FOREIGN_FINALIZE` передавайте через stdin (`--bootstrap -`, `--finalize -`: вставьте строку, Enter, Ctrl-D) или файлом (`--bootstrap-file ФАЙЛ`, `--finalize-file ФАЙЛ`; права 600, удалите после установки). Если строка длиннее ~4096 символов, терминал обрежет вставку: используйте файл. Вариант `--bootstrap '<строка>'` (в аргументе) продолжает работать, но печатает предупреждение: строка попадёт в `ps`, журнал sudo (`/var/log/auth.log`) и `~/.bash_history`. Если всё же так, начните команду с пробела (при `HISTCONTROL=ignorespace`) и выполните `history -d`.
 
 **Шаг 2. На RU:**
 
@@ -119,33 +123,33 @@ sudo ./install.sh --role nl
 sudo ./install.sh --role ru --bootstrap -        # вставьте строку RU_BOOTSTRAP, Enter, Ctrl-D
 ```
 
-Фазы: `preflight`, `base`, `ru-user`, `geo`, `node`, `selfsteal`, `subpage`, `emit-finalize`. В конце печатается `NL_FINALIZE=...` (отпечаток ssh host key сервера RU, чтобы NL мог проверить, к кому подключается).
+Фазы: `preflight`, `base`, `ru-user`, `geo`, `node`, `selfsteal`, `subpage`, `emit-finalize`. В конце печатается `FOREIGN_FINALIZE=...` (отпечаток ssh host key сервера RU, чтобы FOREIGN мог проверить, к кому подключается).
 
-**Шаг 3. На NL:**
+**Шаг 3. На FOREIGN:**
 
 ```bash
-sudo ./install.sh --role nl --finalize -         # вставьте строку NL_FINALIZE, Enter, Ctrl-D
+sudo ./install.sh --role foreign --finalize -         # вставьте строку FOREIGN_FINALIZE, Enter, Ctrl-D
 ```
 
 Фазы: `tunnel`, `panel-config`, `verify`, `link`. В конце печатается `SUBSCRIPTION_LINK=...`.
 
-Полезные флаги: `--phase ИМЯ` (только одна фаза), `--from ИМЯ` (с этой фазы и дальше), `--dry-run` (план). На RU `--bootstrap`/`--bootstrap-file` принимается при любых `--phase`/`--from`. После первого применения `RU_BOOTSTRAP`/`NL_FINALIZE` сохраняются в `state/secrets.env`, повторно передавать их не нужно (для шага 3 используйте `--final`).
+Полезные флаги: `--phase ИМЯ` (только одна фаза), `--from ИМЯ` (с этой фазы и дальше), `--dry-run` (план). На RU `--bootstrap`/`--bootstrap-file` принимается при любых `--phase`/`--from`. После первого применения `RU_BOOTSTRAP`/`FOREIGN_FINALIZE` сохраняются в `state/secrets.env`, повторно передавать их не нужно (для шага 3 используйте `--final`).
 
 ## 8. Доступ к панели
 
-Панель слушает только `127.0.0.1` на NL. С вашего ПК:
+Панель слушает только `127.0.0.1` на FOREIGN. С вашего ПК:
 
 ```bash
-ssh -L 3080:127.0.0.1:3080 admin@NL_IP
+ssh -L 3080:127.0.0.1:3080 admin@FOREIGN_IP
 ```
 
-Откройте `http://localhost:3080`. Логин - `PANEL_ADMIN_USER`, пароль - значение `PANEL_ADMIN_PASSWORD` из `state/secrets.env` (на ПК при `deploy.sh`, на NL в `/opt/vpn-installer/state/secrets.env` или в каталоге клона при `install.sh`). Пароль случайный (32 символа); его можно не менять. Если всё же сменили в UI, обновите `PANEL_ADMIN_PASSWORD` в `state/secrets.env`: повторный `panel-bootstrap` логинится сохранённым паролем. Сохраните пароль в менеджере паролей.
+Откройте `http://localhost:3080`. Логин - `PANEL_ADMIN_USER`, пароль - значение `PANEL_ADMIN_PASSWORD` из `state/secrets.env` (на ПК при `deploy.sh`, на FOREIGN в `/opt/vpn-installer/state/secrets.env` или в каталоге клона при `install.sh`). Пароль случайный (32 символа); его можно не менять. Если всё же сменили в UI, обновите `PANEL_ADMIN_PASSWORD` в `state/secrets.env`: повторный `panel-bootstrap` логинится сохранённым паролем. Сохраните пароль в менеджере паролей.
 
 Safari не принимает «Secure»-куки на `http://localhost`; используйте другой браузер или `ssh -L 3443:127.0.0.1:3443` и `https://localhost:3443` (самоподписанный сертификат).
 
 ## 9. Добавление пользователей
 
-На NL:
+На FOREIGN:
 
 ```bash
 sudo ./scripts/add-user.sh ivan        # печатает ссылку подписки
@@ -159,17 +163,17 @@ sudo ./scripts/add-user.sh ivan        # печатает ссылку подп�
 
 ```bash
 ./deploy.sh <фаза>                                        # режим 1
-sudo ./install.sh --role nl|ru [--final] --phase <фаза>   # режим 2
+sudo ./install.sh --role foreign|ru [--final] --phase <фаза>   # режим 2
 ```
 
 | Фаза | Типичная причина | Что сделать |
 |---|---|---|
 | `preflight` | DNS ещё не обновился | подождите, проверьте `dig`; затем перезапустите. Крайний случай: `SKIP_DNS_CHECK=1` (сертификаты не выпустятся до появления записей) |
 | `preflight` | занят порт 80/443 | остановите чужой веб-сервер (`ss -ltnp 'sport = :80'`) |
-| `base` | «sshd не слушает порт N» | у sshd другой порт: `sshd -T \| grep '^port'`, задайте `SSH_PORT` (или `RU_SSH_PORT`/`NL_SSH_PORT`) в `vpn.env`; ufw при этом не изменялся |
+| `base` | «sshd не слушает порт N» | у sshd другой порт: `sshd -T \| grep '^port'`, задайте `SSH_PORT` (или `RU_SSH_PORT`/`FOREIGN_SSH_PORT`) в `vpn.env`; ufw при этом не изменялся |
 | `base` | нет ssh-ключа у пользователя | добавьте ключ, перезапустите `base`; вход по паролю не отключается без ключа |
 | `panel` | панель долго стартует | `docker logs remnawave --tail 50`; обычно помогает повторный запуск |
-| `panel-bootstrap` (**вероятно**) | регистрация админа через API отклонена (код 10) или другая форма запроса | следуйте инструкции в выводе: создайте админа в UI с логином `PANEL_ADMIN_USER` и паролем из `state/secrets.env`, затем перезапустите фазу (на сервере `sudo ./install.sh --role nl --phase panel-bootstrap`, с ПК `./deploy.sh nl-panel`). См. [VERIFY.md](VERIFY.md) |
+| `panel-bootstrap` (**вероятно**) | регистрация админа через API отклонена (код 10) или другая форма запроса | следуйте инструкции в выводе: создайте админа в UI с логином `PANEL_ADMIN_USER` и паролем из `state/secrets.env`, затем перезапустите фазу (на сервере `sudo ./install.sh --role foreign --phase panel-bootstrap`, с ПК `./deploy.sh foreign-panel`). См. [VERIFY.md](VERIFY.md) |
 | `geo` | GitHub недоступен с RU-сервера | скрипт пробует зеркало jsDelivr; повторите позже |
 | `tunnel` | туннель не поднимается | `docker logs ru-nodeapi-tunnel`; проверьте, что на RU выполнена фаза `ru-user`, что `SSH_PORT` верен и в `sshd_config` RU нет `AllowUsers`, исключающего пользователя туннеля |
 | `panel-config` (**вероятно**) | 400 от API на поле запроса | установщик пробует урезанные тела; если не помогло - см. `docker exec remnawave cat /opt/app/openapi.json` и сообщите о несовпадении |
@@ -181,7 +185,7 @@ sudo ./install.sh --role nl|ru [--final] --phase <фаза>   # режим 2
 
 ```bash
 ./scripts/verify.sh external            # снаружи, с любого ПК (нужен vpn.env)
-sudo ./scripts/verify.sh nl             # на NL
+sudo ./scripts/verify.sh foreign             # на FOREIGN
 sudo ./scripts/verify.sh ru             # на RU
 ./scripts/verify.sh external --chain    # + прогон цепочки через локальный xray (нужен docker и state/secrets.env)
 ```
@@ -190,6 +194,8 @@ sudo ./scripts/verify.sh ru             # на RU
 
 ## 12. Что хранить и чего не коммитить
 
+[Как администратору хранить и обновлять секреты](secrets.md).
+
 - `vpn.env`, `state/`, `secrets/` - в `.gitignore`. Не публикуйте и не отправляйте в чаты.
 - `state/secrets.env` содержит ключи Reality, пароль админа, API-токены и ссылку подписки. Сделайте его копию в менеджере паролей: без ключей Reality (они живут и в БД панели) восстановление сложнее.
-- Строки `RU_BOOTSTRAP` и `NL_FINALIZE` содержат секреты; передавайте их только по защищённому каналу.
+- Строки `RU_BOOTSTRAP` и `FOREIGN_FINALIZE` содержат секреты; передавайте их только по защищённому каналу.

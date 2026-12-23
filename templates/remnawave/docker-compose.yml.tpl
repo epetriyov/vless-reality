@@ -51,7 +51,7 @@ services:
       - "127.0.0.1:3001:3001"
     # VERIFY: панель принимает hostname в address ноды; если нет, panel.py откатывается на IP шлюза
     extra_hosts:
-      - "nl-node.internal:${PANEL_GATEWAY}"
+      - "foreign-node.internal:${PANEL_GATEWAY}"
       - "ru-node.internal:${PANEL_GATEWAY}"
     volumes: [valkey-socket:/var/run/valkey]
     healthcheck:

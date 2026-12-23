@@ -2,7 +2,7 @@
   "log": {"loglevel": "warning"},
   "inbounds": [
     {
-      "tag": "nl-bridge",
+      "tag": "foreign-bridge",
       "listen": "0.0.0.0",
       "port": 443,
       "protocol": "vless",
@@ -15,9 +15,9 @@
           "show": false,
           "target": "127.0.0.1:9443",
           "xver": 1,
-          "serverNames": ["${NL_HOST}"],
-          "privateKey": "${NL_REALITY_PRIV}",
-          "shortIds": ["${NL_SHORT_ID}"]
+          "serverNames": ["${FOREIGN_HOST}"],
+          "privateKey": "${FOREIGN_REALITY_PRIV}",
+          "shortIds": ["${FOREIGN_SHORT_ID}"]
         }
       }
     }
@@ -34,7 +34,7 @@
   "routing": {
     "domainStrategy": "IPIfNonMatch",
     "rules": [
-      {"user": ["${SUBAPI_ID}"], "inboundTag": ["nl-bridge"], "ip": ["127.0.0.1"], "port": "3080", "outboundTag": "PANEL-LOCAL"},
+      {"user": ["${SUBAPI_ID}"], "inboundTag": ["foreign-bridge"], "ip": ["127.0.0.1"], "port": "3080", "outboundTag": "PANEL-LOCAL"},
       {"domain": ["domain:googlevideo.com"], "ip": ["geoip:ru"], "outboundTag": "BLOCK"},
       {"ip": ["geoip:private"], "outboundTag": "BLOCK"},
       {"protocol": ["bittorrent"], "outboundTag": "BLOCK"}

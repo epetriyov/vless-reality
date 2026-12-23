@@ -8,8 +8,8 @@
 
 - Клиент (Happ, ядро Xray) подключается только к RU-мосту на :443. Маршрутизация на клиенте (Happ, профиль `RU direct` с `--geoip`, ADR-005): напрямую с телефона идут все `.ru` (кроме `example.com`), `.рф`, `.su`, список российских сервисов с не-`.ru` доменами и `geoip:ru` (тонкий geoip с сервера подписки); остальное в туннель. DNS для прямых сайтов - DoH Яндекса (DomesticDNS). Серверная маршрутизация RU (ниже) - страховка для клиентов без такого профиля.
 - Xray на RU проверяет пропуск Reality. Своих клиентов обслуживает сам, чужие соединения прозрачно передаёт в Caddy `127.0.0.1:9443` (заглушка `ru.`, страница подписки `sub.`).
-- Маршрутизация на RU: российские адреса и домены (`geoip:ru`, `.ru`, `.рф`, `.su`, `category-ru`) уходят напрямую с IP моста, `example.com` и остальное идут в NL.
-- Участок RU→NL — тоже VLESS Reality (SNI `nl.example.com`). NL принимает его на :443 тем же Xray; нераспознанные соединения уходят в Caddy-заглушку.
+- Маршрутизация на RU: российские адреса и домены (`geoip:ru`, `.ru`, `.рф`, `.su`, `category-ru`) уходят напрямую с IP моста, `example.com` и остальное идут в FOREIGN.
+- Участок RU→FOREIGN — тоже VLESS Reality (SNI `foreign.example.com`). FOREIGN принимает его на :443 тем же Xray; нераспознанные соединения уходят в Caddy-заглушку.
 
 ## Рукопожатие Reality и Vision
 
@@ -21,7 +21,7 @@ sequenceDiagram
   participant C as Клиент (Happ, uTLS Chrome)
   participant X as Xray RU :443 (Reality)
   participant F as Caddy 127.0.0.1:9443
-  participant N as NL-выход
+  participant N as FOREIGN-выход
   participant S as Целевой сайт
   Note over C: ECDH(эфемерный ключ, pbk) → authKey
   C->>X: ClientHello TLS 1.3, SNI ru.example.com, session_id = Enc(authKey: shortId, время)
@@ -33,7 +33,7 @@ sequenceDiagram
     X-->>C: временный сертификат, подпись HMAC(authKey)
     C->>X: [TLS] VLESS: UUID, flow=xtls-rprx-vision, адрес
     C->>X: внутренний TLS + паддинг Vision, затем splice
-    X->>N: VLESS Reality (SNI nl.example.com)
+    X->>N: VLESS Reality (SNI foreign.example.com)
     N->>S: TCP
   end
 ```
@@ -48,4 +48,4 @@ sequenceDiagram
 | Vision: паддинг первых пакетов, затем splice | длины не выдают «TLS внутри TLS» |
 | Полезная нагрузка (TLS пользователя) | зашифровано |
 
-Flow `xtls-rprx-vision` на участке RU→NL задаётся outbound `to-nl` профиля `ru-bridge`; при сомнениях сверяйте профиль в панели.
+Flow `xtls-rprx-vision` на участке RU→FOREIGN задаётся outbound `to-foreign` профиля `ru-bridge`; при сомнениях сверяйте профиль в панели.

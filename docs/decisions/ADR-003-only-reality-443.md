@@ -8,7 +8,7 @@
 ## Решение
 1. Один порт и транспорт на мосту: Reality + Vision на :443. Дополнительные порты на RU не открываются.
 2. Клиентский профиль Happ `RU direct` (подписка, заголовок `routing`): напрямую с устройства идут все `.ru` (кроме `*.<DOMAIN>`: страница подписки и панель идут через VPN), `.рф`, `.su` и российские сервисы вне `.ru`; остальное в туннель. Тонкий geoip добавляет RU-IP (ADR-005).
-3. Серверная маршрутизация RU-моста остаётся страховкой для клиентов без такого профиля: `private` и `bittorrent` -> BLOCK; `domain:<DOMAIN>` и `geosite:ru-blocked` -> `to-nl`; `geoip:ru`, `geosite:category-ru`, `geosite:ru-available-only-inside`, `.ru/.рф/.su` -> DIRECT; остальное -> `to-nl`. На inbound `ru-reality` включён sniffing (http/tls/quic, `routeOnly`).
+3. Серверная маршрутизация RU-моста остаётся страховкой для клиентов без такого профиля: `private` и `bittorrent` -> BLOCK; `domain:<DOMAIN>` и `geosite:ru-blocked` -> `to-foreign`; `geoip:ru`, `geosite:category-ru`, `geosite:ru-available-only-inside`, `.ru/.рф/.su` -> DIRECT; остальное -> `to-foreign`. На inbound `ru-reality` включён sniffing (http/tls/quic, `routeOnly`).
 
 ## Плюсы
 - Меньше заметность: один порт, нет второго открытого порта на RU.

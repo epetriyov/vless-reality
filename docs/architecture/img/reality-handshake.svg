@@ -30,6 +30,6 @@
 <text x="500" y="478" font-size="12" fill="#534AB7">Нет сигнатуры TLS в TLS</text>
 <line x1="500" y1="496" x2="500" y2="534" stroke="#5F5E5A" stroke-width="1.5" marker-end="url(#arrow)"/>
 <rect x="360" y="536" width="280" height="44" rx="8" fill="#F1EFE8" stroke="#888780" stroke-width="0.5"/>
-<text x="500" y="558" font-weight="500" fill="#2C2C2A">Каскад в NL → сайт</text>
+<text x="500" y="558" font-weight="500" fill="#2C2C2A">Каскад в FOREIGN → сайт</text>
 </g>
 </svg>

@@ -6,6 +6,7 @@
 !/vpn.env.example
 !/config/versions.env
 secrets/
+/private/
 state/
 config/users.txt
 config/backup-age.pub

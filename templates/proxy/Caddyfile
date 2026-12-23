@@ -1,5 +1,5 @@
 # Панель отвечает 200 только при X-Forwarded-Proto: https (ProxyCheckMiddleware).
-# Через этот прокси ходят: админ (ssh -L), установщик, Xray NL (outbound PANEL-LOCAL) и sub-page на RU.
+# Через этот прокси ходят: админ (ssh -L), установщик, Xray FOREIGN (outbound PANEL-LOCAL) и sub-page на RU.
 {
 	admin off
 	auto_https disable_redirects

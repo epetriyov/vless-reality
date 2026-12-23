@@ -9,9 +9,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "lib"))
 import panel  # noqa: E402
 
-CTX = {"DOMAIN": "example.com", "RU_HOST": "ru.example.com", "NL_HOST": "nl.example.com",
-       "SUB_HOST": "sub.example.com", "RU_XHTTP_PATH": "pathpathpath", "NL_REALITY_PRIV": "p1",
-       "NL_REALITY_PUB": "p2", "NL_SHORT_ID": "s1", "RU_REALITY_PRIV": "p3", "RU_SHORT_ID": "s2",
+CTX = {"DOMAIN": "example.com", "RU_HOST": "ru.example.com", "FOREIGN_HOST": "foreign.example.com",
+       "SUB_HOST": "sub.example.com", "RU_XHTTP_PATH": "pathpathpath", "FOREIGN_REALITY_PRIV": "p1",
+       "FOREIGN_REALITY_PUB": "p2", "FOREIGN_SHORT_ID": "s1", "RU_REALITY_PRIV": "p3", "RU_SHORT_ID": "s2",
        "BRIDGE_VLESS_UUID": "b", "SUBAPI_VLESS_UUID": "c"}
 DEFAULT_TPL = {"dns": {"servers": ["1.1.1.1"]}, "routing": {"rules": []},
                "inbounds": [{"tag": "socks"}, {"tag": "http"}],
@@ -42,9 +42,26 @@ class RuBridgeProfile(unittest.TestCase):
         self.assertEqual(rx["settings"], {"clients": [], "decryption": "none"})
 
 
-class NlExitProfile(unittest.TestCase):
+class ForeignExitProfile(unittest.TestCase):
+    def test_foreign_bridge_matches_ru_outbounds(self):
+        target = panel.load_profile("foreign-exit", dict(CTX, SUBAPI_ID="42"))
+        inbound = inb(target, "foreign-bridge")
+        reality = inbound["streamSettings"]["realitySettings"]
+        self.assertEqual(target["routing"]["rules"][0]["inboundTag"], ["foreign-bridge"])
+        ru = panel.load_profile("ru-bridge", CTX)
+        outbounds = {o["tag"]: o for o in ru["outbounds"]}
+        for tag in ("to-foreign", "to-foreign-subapi"):
+            outbound = outbounds[tag]
+            self.assertEqual(outbound["settings"]["vnext"][0]["address"], CTX["FOREIGN_HOST"])
+            options = outbound["streamSettings"]["realitySettings"]
+            self.assertIn(options["serverName"], reality["serverNames"])
+            self.assertIn(options["shortId"], reality["shortIds"])
+            self.assertEqual(options["publicKey"], CTX["FOREIGN_REALITY_PUB"])
+        for rule in ru["routing"]["rules"]:
+            self.assertIn(rule["outboundTag"], outbounds)
+
     def test_googlevideo_block_requires_both_domain_and_ru_ip(self):
-        routing = panel.load_profile("nl-exit", dict(CTX, SUBAPI_ID="42"))["routing"]
+        routing = panel.load_profile("foreign-exit", dict(CTX, SUBAPI_ID="42"))["routing"]
         self.assertEqual(routing["domainStrategy"], "IPIfNonMatch")
         rules = routing["rules"]
         self.assertEqual(rules[0]["outboundTag"], "PANEL-LOCAL")

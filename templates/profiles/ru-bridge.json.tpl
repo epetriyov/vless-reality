@@ -68,20 +68,20 @@
   ],
   "outbounds": [
     {
-      "tag": "to-nl",
+      "tag": "to-foreign",
       "protocol": "vless",
-      "settings": {"vnext": [{"address": "${NL_HOST}", "port": 443,
+      "settings": {"vnext": [{"address": "${FOREIGN_HOST}", "port": 443,
         "users": [{"id": "${BRIDGE_VLESS_UUID}", "flow": "xtls-rprx-vision", "encryption": "none"}]}]},
       "streamSettings": {"network": "tcp", "security": "reality",
-        "realitySettings": {"serverName": "${NL_HOST}", "fingerprint": "chrome", "publicKey": "${NL_REALITY_PUB}", "shortId": "${NL_SHORT_ID}", "spiderX": ""}}
+        "realitySettings": {"serverName": "${FOREIGN_HOST}", "fingerprint": "chrome", "publicKey": "${FOREIGN_REALITY_PUB}", "shortId": "${FOREIGN_SHORT_ID}", "spiderX": ""}}
     },
     {
-      "tag": "to-nl-subapi",
+      "tag": "to-foreign-subapi",
       "protocol": "vless",
-      "settings": {"vnext": [{"address": "${NL_HOST}", "port": 443,
+      "settings": {"vnext": [{"address": "${FOREIGN_HOST}", "port": 443,
         "users": [{"id": "${SUBAPI_VLESS_UUID}", "flow": "xtls-rprx-vision", "encryption": "none"}]}]},
       "streamSettings": {"network": "tcp", "security": "reality",
-        "realitySettings": {"serverName": "${NL_HOST}", "fingerprint": "chrome", "publicKey": "${NL_REALITY_PUB}", "shortId": "${NL_SHORT_ID}", "spiderX": ""}}
+        "realitySettings": {"serverName": "${FOREIGN_HOST}", "fingerprint": "chrome", "publicKey": "${FOREIGN_REALITY_PUB}", "shortId": "${FOREIGN_SHORT_ID}", "spiderX": ""}}
     },
     {"tag": "DIRECT", "protocol": "freedom"},
     {"tag": "BLOCK", "protocol": "blackhole"}
@@ -89,14 +89,14 @@
   "routing": {
     "domainStrategy": "IPIfNonMatch",
     "rules": [
-      {"inboundTag": ["sub-api"], "outboundTag": "to-nl-subapi"},
+      {"inboundTag": ["sub-api"], "outboundTag": "to-foreign-subapi"},
       {"ip": ["geoip:private"], "outboundTag": "BLOCK"},
       {"protocol": ["bittorrent"], "outboundTag": "BLOCK"},
-      {"domain": ["domain:${DOMAIN}"], "outboundTag": "to-nl"},
-      {"domain": ["geosite:ru-blocked"], "outboundTag": "to-nl"},
+      {"domain": ["domain:${DOMAIN}"], "outboundTag": "to-foreign"},
+      {"domain": ["geosite:ru-blocked"], "outboundTag": "to-foreign"},
       {"domain": ["geosite:ru-available-only-inside", "geosite:category-ru", "domain:ru", "domain:xn--p1ai", "domain:su"], "outboundTag": "DIRECT"},
       {"ip": ["geoip:ru"], "outboundTag": "DIRECT"},
-      {"network": "tcp,udp", "outboundTag": "to-nl"}
+      {"network": "tcp,udp", "outboundTag": "to-foreign"}
     ]
   }
 }

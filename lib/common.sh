@@ -46,10 +46,11 @@ load_env() {
   fi
   set +a
   : "${SSH_PORT:=22}" "${FIRST_CLIENT:=user1}" "${TUNNEL_USER:=nodeapi}" "${HARDEN_SSH:=1}"
-  : "${RU_SSH_PORT:=$SSH_PORT}" "${NL_SSH_PORT:=$SSH_PORT}"
+  : "${FOREIGN_COUNTRY_CODE:=}"
+  : "${RU_SSH_PORT:=$SSH_PORT}" "${FOREIGN_SSH_PORT:=$SSH_PORT}"
   : "${FP_RU_REALITY:=chrome}" "${FP_RU_XHTTP:=firefox}" "${PANEL_SUBNET:=172.22.0.0/16}" "${PANEL_GATEWAY:=172.22.0.1}"
-  : "${SITE_BRAND_NL:=Тихая Гавань}" "${SKIP_DNS_CHECK:=0}" "${BACKUP_AGE_PUBKEY:=}" "${SITE_DIR:=}"
-  export SSH_PORT RU_SSH_PORT NL_SSH_PORT FIRST_CLIENT TUNNEL_USER HARDEN_SSH FP_RU_REALITY FP_RU_XHTTP PANEL_SUBNET PANEL_GATEWAY SITE_BRAND_NL SKIP_DNS_CHECK BACKUP_AGE_PUBKEY SITE_DIR
+  : "${SITE_BRAND_FOREIGN:=Тихая Гавань}" "${SKIP_DNS_CHECK:=0}" "${BACKUP_AGE_PUBKEY:=}" "${SITE_DIR:=}"
+  export FOREIGN_COUNTRY_CODE SSH_PORT RU_SSH_PORT FOREIGN_SSH_PORT FIRST_CLIENT TUNNEL_USER HARDEN_SSH FP_RU_REALITY FP_RU_XHTTP PANEL_SUBNET PANEL_GATEWAY SITE_BRAND_FOREIGN SKIP_DNS_CHECK BACKUP_AGE_PUBKEY SITE_DIR
 }
 
 require_vars() { # require_vars VAR...
@@ -59,16 +60,17 @@ require_vars() { # require_vars VAR...
 }
 
 validate_config() {
-  require_vars DOMAIN RU_HOST NL_HOST SUB_HOST RU_IP NL_IP ACME_EMAIL PANEL_ADMIN_USER
+  require_vars DOMAIN RU_HOST FOREIGN_HOST SUB_HOST RU_IP FOREIGN_IP ACME_EMAIL PANEL_ADMIN_USER
+  [[ -z "$FOREIGN_COUNTRY_CODE" || "$FOREIGN_COUNTRY_CODE" =~ ^[A-Z]{2}$ ]] || die "FOREIGN_COUNTRY_CODE должен содержать две заглавные латинские буквы"
   local ip
-  for ip in "$RU_IP" "$NL_IP"; do
+  for ip in "$RU_IP" "$FOREIGN_IP"; do
     [[ $ip =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || die "некорректный IPv4: $ip"
   done
-  [ "$RU_IP" != "$NL_IP" ] || die "RU_IP и NL_IP совпадают: нужны два разных сервера"
+  [ "$RU_IP" != "$FOREIGN_IP" ] || die "RU_IP и FOREIGN_IP совпадают: нужны два разных сервера"
   [[ $DOMAIN =~ ^[a-z0-9.-]+\.[a-z0-9-]+$ ]] || die "DOMAIN должен быть в нижнем регистре (punycode для IDN): $DOMAIN"
-  case "$DOMAIN$RU_HOST$NL_HOST$SUB_HOST$ACME_EMAIL" in *example.com*) [ "$DRY_RUN" = 1 ] || die "в vpn.env остались значения-заглушки example.com" ;; esac
-  local sp; for sp in "$SSH_PORT" "$RU_SSH_PORT" "$NL_SSH_PORT"; do
-    [[ $sp =~ ^[0-9]+$ ]] && [ "$sp" -ge 1 ] && [ "$sp" -le 65535 ] || die "SSH_PORT/RU_SSH_PORT/NL_SSH_PORT должны быть числом 1-65535"
+  case "$DOMAIN$RU_HOST$FOREIGN_HOST$SUB_HOST$ACME_EMAIL" in *example.com*) [ "$DRY_RUN" = 1 ] || die "в vpn.env остались значения-заглушки example.com" ;; esac
+  local sp; for sp in "$SSH_PORT" "$RU_SSH_PORT" "$FOREIGN_SSH_PORT"; do
+    [[ $sp =~ ^[0-9]+$ ]] && [ "$sp" -ge 1 ] && [ "$sp" -le 65535 ] || die "SSH_PORT/RU_SSH_PORT/FOREIGN_SSH_PORT должны быть числом 1-65535"
   done
   [[ $TUNNEL_USER =~ ^[a-z_][a-z0-9_-]*$ ]] || die "TUNNEL_USER: недопустимое имя"
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Локальный бэкап БД панели: pg_dump -Fc + .env панели и ноды; шифруется age, если задан BACKUP_AGE_PUBKEY.
-# Ставится установщиком на NL как /usr/local/sbin/rw-backup.sh + systemd rw-backup.timer. Хранение 14 дней.
+# Ставится установщиком на FOREIGN как /usr/local/sbin/rw-backup.sh + systemd rw-backup.timer. Хранение 14 дней.
 set -Eeuo pipefail
 umask 077
 OUT=/var/backups/remnawave
