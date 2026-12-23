@@ -1,0 +1,23 @@
+# Локальные настройки, их резервные копии и состояние установки
+.env
+.env.*
+*.env
+*.env.*
+!/vpn.env.example
+!/config/versions.env
+secrets/
+state/
+config/users.txt
+config/backup-age.pub
+*.key
+*.pem
+*.age
+*.p12
+*.pfx
+subscriptions.txt
+user-links.txt
+*.log
+
+__pycache__/
+*.pyc
+.DS_Store

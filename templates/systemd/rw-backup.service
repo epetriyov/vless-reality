@@ -1,0 +1,8 @@
+[Unit]
+Description=Backup of Remnawave panel database
+After=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/default/rw-backup
+ExecStart=/usr/local/sbin/rw-backup.sh
